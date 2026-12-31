@@ -1,0 +1,339 @@
+{
+ "seed": 20261231,
+ "held_out": [
+  "burst-02",
+  "burst-03",
+  "evict-02",
+  "evict-03",
+  "evict-04",
+  "evict-06",
+  "long-01",
+  "prefix-02",
+  "prefix-04",
+  "spec-03",
+  "step-03",
+  "step-12"
+ ],
+ "points": [
+  {
+   "id": "step-01",
+   "group": "step",
+   "ctx": 1000,
+   "conc": 1,
+   "out": 256,
+   "requests": 3,
+   "held_out": false
+  },
+  {
+   "id": "step-02",
+   "group": "step",
+   "ctx": 1000,
+   "conc": 16,
+   "out": 256,
+   "requests": 32,
+   "held_out": false
+  },
+  {
+   "id": "step-03",
+   "group": "step",
+   "ctx": 1000,
+   "conc": 64,
+   "out": 256,
+   "requests": 128,
+   "held_out": true
+  },
+  {
+   "id": "step-04",
+   "group": "step",
+   "ctx": 1000,
+   "conc": 256,
+   "out": 256,
+   "requests": 512,
+   "held_out": false
+  },
+  {
+   "id": "step-05",
+   "group": "step",
+   "ctx": 8000,
+   "conc": 1,
+   "out": 256,
+   "requests": 3,
+   "held_out": false
+  },
+  {
+   "id": "step-06",
+   "group": "step",
+   "ctx": 8000,
+   "conc": 16,
+   "out": 256,
+   "requests": 32,
+   "held_out": false
+  },
+  {
+   "id": "step-07",
+   "group": "step",
+   "ctx": 8000,
+   "conc": 64,
+   "out": 256,
+   "requests": 128,
+   "held_out": false
+  },
+  {
+   "id": "step-08",
+   "group": "step",
+   "ctx": 32000,
+   "conc": 1,
+   "out": 256,
+   "requests": 3,
+   "held_out": false
+  },
+  {
+   "id": "step-09",
+   "group": "step",
+   "ctx": 32000,
+   "conc": 8,
+   "out": 256,
+   "requests": 16,
+   "held_out": false
+  },
+  {
+   "id": "step-10",
+   "group": "step",
+   "ctx": 32000,
+   "conc": 32,
+   "out": 256,
+   "requests": 64,
+   "held_out": false
+  },
+  {
+   "id": "step-11",
+   "group": "step",
+   "ctx": 128000,
+   "conc": 1,
+   "out": 256,
+   "requests": 3,
+   "held_out": false
+  },
+  {
+   "id": "step-12",
+   "group": "step",
+   "ctx": 128000,
+   "conc": 4,
+   "out": 256,
+   "requests": 8,
+   "held_out": true
+  },
+  {
+   "id": "step-13",
+   "group": "step",
+   "ctx": 128000,
+   "conc": 10,
+   "out": 256,
+   "requests": 20,
+   "held_out": false
+  },
+  {
+   "id": "evict-01",
+   "group": "evict",
+   "ctx": 32000,
+   "conc": 28,
+   "out": 1024,
+   "requests": 35,
+   "held_out": false
+  },
+  {
+   "id": "evict-02",
+   "group": "evict",
+   "ctx": 32000,
+   "conc": 34,
+   "out": 1024,
+   "requests": 42,
+   "held_out": true
+  },
+  {
+   "id": "evict-03",
+   "group": "evict",
+   "ctx": 32000,
+   "conc": 40,
+   "out": 1024,
+   "requests": 50,
+   "held_out": true
+  },
+  {
+   "id": "evict-04",
+   "group": "evict",
+   "ctx": 32000,
+   "conc": 48,
+   "out": 1024,
+   "requests": 60,
+   "held_out": true
+  },
+  {
+   "id": "evict-05",
+   "group": "evict",
+   "ctx": 32000,
+   "conc": 72,
+   "out": 1024,
+   "requests": 90,
+   "held_out": false
+  },
+  {
+   "id": "evict-06",
+   "group": "evict",
+   "ctx": 32000,
+   "conc": 96,
+   "out": 1024,
+   "requests": 120,
+   "held_out": true
+  },
+  {
+   "id": "long-01",
+   "group": "long",
+   "ctx": 250000,
+   "conc": 1,
+   "out": 256,
+   "requests": 2,
+   "held_out": true
+  },
+  {
+   "id": "long-02",
+   "group": "long",
+   "ctx": 250000,
+   "conc": 4,
+   "out": 256,
+   "requests": 8,
+   "held_out": false
+  },
+  {
+   "id": "burst-01",
+   "group": "burst",
+   "ctx": 8000,
+   "conc": null,
+   "out": 256,
+   "cap": 2.0,
+   "held_out": false
+  },
+  {
+   "id": "burst-02",
+   "group": "burst",
+   "ctx": 8000,
+   "conc": null,
+   "out": 256,
+   "cap": 4.0,
+   "held_out": true
+  },
+  {
+   "id": "burst-03",
+   "group": "burst",
+   "ctx": 32000,
+   "conc": null,
+   "out": 256,
+   "cap": 2.0,
+   "held_out": true
+  },
+  {
+   "id": "prefix-01",
+   "group": "prefix",
+   "ctx": 32000,
+   "conc": 4,
+   "out": 64,
+   "working_set": 0.4,
+   "turns": 2,
+   "turn_tokens": 512,
+   "held_out": false
+  },
+  {
+   "id": "prefix-02",
+   "group": "prefix",
+   "ctx": 32000,
+   "conc": 4,
+   "out": 64,
+   "working_set": 0.75,
+   "turns": 2,
+   "turn_tokens": 512,
+   "held_out": true
+  },
+  {
+   "id": "prefix-03",
+   "group": "prefix",
+   "ctx": 32000,
+   "conc": 4,
+   "out": 64,
+   "working_set": 1.5,
+   "turns": 2,
+   "turn_tokens": 512,
+   "held_out": false
+  },
+  {
+   "id": "prefix-04",
+   "group": "prefix",
+   "ctx": 32000,
+   "conc": 4,
+   "out": 64,
+   "working_set": 3.0,
+   "turns": 2,
+   "turn_tokens": 512,
+   "held_out": true
+  },
+  {
+   "id": "spec-01",
+   "group": "spec",
+   "ctx": 1000,
+   "conc": 1,
+   "out": 256,
+   "requests": 3,
+   "spec": true,
+   "held_out": false
+  },
+  {
+   "id": "spec-02",
+   "group": "spec",
+   "ctx": 1000,
+   "conc": 16,
+   "out": 256,
+   "requests": 32,
+   "spec": true,
+   "held_out": false
+  },
+  {
+   "id": "spec-03",
+   "group": "spec",
+   "ctx": 1000,
+   "conc": 64,
+   "out": 256,
+   "requests": 128,
+   "spec": true,
+   "held_out": true
+  },
+  {
+   "id": "spec-04",
+   "group": "spec",
+   "ctx": 32000,
+   "conc": 8,
+   "out": 256,
+   "requests": 16,
+   "spec": true,
+   "held_out": false
+  },
+  {
+   "id": "spec-05",
+   "group": "spec",
+   "ctx": 32000,
+   "conc": 32,
+   "out": 256,
+   "requests": 64,
+   "spec": true,
+   "held_out": false
+  },
+  {
+   "id": "spec-06",
+   "group": "spec",
+   "ctx": 32000,
+   "conc": 40,
+   "out": 256,
+   "requests": 80,
+   "spec": true,
+   "held_out": false
+  }
+ ]
+}

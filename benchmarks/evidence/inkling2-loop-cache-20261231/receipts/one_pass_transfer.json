@@ -1,0 +1,152 @@
+{
+ "two_passes": {
+  "pure_prefill/stored": {
+   "steps": 219,
+   "mean_abs_error": 0.3531391295899405,
+   "median_error": -0.3599520181695892,
+   "total_time_error": -0.35800199874672134
+  },
+  "all/stored": {
+   "steps": 10429,
+   "mean_abs_error": 0.3018307154586315,
+   "median_error": -0.3175545476503713,
+   "total_time_error": -0.3484134454091351
+  },
+  "pure_prefill/loop": {
+   "steps": 219,
+   "mean_abs_error": 0.05365423994722136,
+   "median_error": -0.039928027254383824,
+   "total_time_error": -0.03700299812008201
+  },
+  "all/loop": {
+   "steps": 10429,
+   "mean_abs_error": 0.08208408035668485,
+   "median_error": 0.02366817852444325,
+   "total_time_error": -0.02262016811370282
+  },
+  "pure_decode/stored": {
+   "steps": 9937,
+   "mean_abs_error": 0.29876347436123174,
+   "median_error": -0.3107644500147573,
+   "total_time_error": -0.31120084618640376
+  },
+  "pure_decode/loop": {
+   "steps": 9937,
+   "mean_abs_error": 0.08335926027734313,
+   "median_error": 0.033853324977864085,
+   "total_time_error": 0.033198730720394254
+  },
+  "contains_locally_mixed/stored": {
+   "steps": 273,
+   "mean_abs_error": 0.372316547290516,
+   "median_error": -0.371970273800837,
+   "total_time_error": -0.3722236118017115
+  },
+  "contains_locally_mixed/loop": {
+   "steps": 273,
+   "mean_abs_error": 0.05847482093577398,
+   "median_error": -0.05795541070125543,
+   "total_time_error": -0.05833541770256723
+  }
+ },
+ "three_passes": {
+  "pure_prefill/stored": {
+   "steps": 219,
+   "mean_abs_error": 0.5212622769540658,
+   "median_error": -0.5291365484723207,
+   "total_time_error": -0.5266351702864682
+  },
+  "all/stored": {
+   "steps": 10426,
+   "mean_abs_error": 0.49942362863983164,
+   "median_error": -0.5272887149787292,
+   "total_time_error": -0.5276497451301407
+  },
+  "pure_prefill/loop": {
+   "steps": 219,
+   "mean_abs_error": 0.07747759153011104,
+   "median_error": -0.058273096944641445,
+   "total_time_error": -0.05327034057293645
+  },
+  "all/loop": {
+   "steps": 10426,
+   "mean_abs_error": 0.09912562228412373,
+   "median_error": -0.0545774299574584,
+   "total_time_error": -0.05529949026028147
+  },
+  "pure_decode/stored": {
+   "steps": 9934,
+   "mean_abs_error": 0.4977590009506877,
+   "median_error": -0.5245421689534151,
+   "total_time_error": -0.5136296945267149
+  },
+  "pure_decode/loop": {
+   "steps": 9934,
+   "mean_abs_error": 0.09999228399290866,
+   "median_error": -0.0490843379068302,
+   "total_time_error": -0.027259389053429728
+  },
+  "contains_locally_mixed/stored": {
+   "steps": 273,
+   "mean_abs_error": 0.5424776487245879,
+   "median_error": -0.541711807182865,
+   "total_time_error": -0.5423637063884736
+  },
+  "contains_locally_mixed/loop": {
+   "steps": 273,
+   "mean_abs_error": 0.0849552974491759,
+   "median_error": -0.08342361436573009,
+   "total_time_error": -0.0847274127769474
+  }
+ },
+ "three_passes_held_out_1k_x_64": {
+  "pure_decode/stored": {
+   "steps": 1533,
+   "mean_abs_error": 0.6982199947932877,
+   "median_error": -0.7045059022822755,
+   "total_time_error": -0.7019418999462372
+  },
+  "all/stored": {
+   "steps": 1590,
+   "mean_abs_error": 0.6910805952871629,
+   "median_error": -0.7043872796159805,
+   "total_time_error": -0.6461814665740575
+  },
+  "pure_decode/loop": {
+   "steps": 1533,
+   "mean_abs_error": 0.4031251203306853,
+   "median_error": -0.4090118045645511,
+   "total_time_error": -0.40388379989247436
+  },
+  "all/loop": {
+   "steps": 1590,
+   "mean_abs_error": 0.39218443588042684,
+   "median_error": -0.4087745592319608,
+   "total_time_error": -0.2923629331481151
+  },
+  "pure_prefill/stored": {
+   "steps": 6,
+   "mean_abs_error": 0.49819948013220167,
+   "median_error": -0.49871397508806775,
+   "total_time_error": -0.5994227780364253
+  },
+  "pure_prefill/loop": {
+   "steps": 6,
+   "mean_abs_error": 0.29603166562492733,
+   "median_error": 0.0025720498238644973,
+   "total_time_error": -0.1988455560728506
+  },
+  "contains_locally_mixed/stored": {
+   "steps": 51,
+   "mean_abs_error": 0.4991705413271741,
+   "median_error": -0.5106994348310046,
+   "total_time_error": -0.5113378630069154
+  },
+  "contains_locally_mixed/loop": {
+   "steps": 51,
+   "mean_abs_error": 0.07463242331742229,
+   "median_error": -0.02139886966200899,
+   "total_time_error": -0.022675726013830833
+  }
+ }
+}

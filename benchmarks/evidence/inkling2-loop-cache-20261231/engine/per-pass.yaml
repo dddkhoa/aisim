@@ -1,0 +1,111 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+traffic:
+  source:
+    type: synthetic
+    input_tokens: 32000
+    output_tokens: 1024
+  load:
+    type: concurrency
+    concurrency: 96
+  stop:
+    requests: 120
+engine:
+  mode: aggregated
+  model: thinkingmachines/Inkling-2-Mini
+  hardware: h100_sxm
+  backend: vllm
+  backend_version: 0.36.0
+  context_length: 262144
+  systems_paths:
+  - python/aisim/src/aisim_core/systems
+  fpm_profile:
+    schema_version: 1
+    model: thinkingmachines/Inkling-2-Mini
+    model_revision: 5703cc202c340ac1bfcaa761345d5fd4cfc1d21c
+    architecture: Inkling2LoopForConditionalGeneration
+    context_length: 262144
+    num_experts: 128
+    provenance: Loop study, vLLM 0.36.0 on one H100 SXM.
+    deployments:
+    - system: h100_sxm
+      backend: vllm
+      backend_version: 0.36.0
+      tp: 1
+      pp: 1
+      dp: 1
+      moe_tp: 1
+      moe_ep: 1
+      cp: 1
+      gemm_quant_mode: bfloat16
+      moe_quant_mode: nvfp4
+      fmha_quant_mode: bfloat16
+      comm_quant_mode: half
+      kv_cache_dtype: bfloat16
+      moe_backend: auto
+      attention_backend: auto
+      enable_wideep: false
+      enable_eplb: false
+      resources:
+        cache_layout: grouped
+        cache_groups:
+        - name: full_attention
+          kind: attention
+          num_layers: 8
+          block_size_tokens: 64
+          page_size_bytes: 2097152
+          sliding_window: null
+        - name: sliding_attention
+          kind: attention
+          num_layers: 40
+          block_size_tokens: 64
+          page_size_bytes: 10485760
+          sliding_window: 1024
+        - name: full_convolution
+          kind: convolution
+          num_layers: 8
+          block_size_tokens: 16
+          page_size_bytes: 2097152
+          sliding_window: 4
+        - name: sliding_convolution
+          kind: convolution
+          num_layers: 40
+          block_size_tokens: 16
+          page_size_bytes: 10485760
+          sliding_window: 4
+        max_num_tokens: 8192
+        max_batch_size: 1024
+        provenance: loop accounting of config.json
+        runtime_memory:
+          kv_cache_bytes: 55331258368
+          gpu_memory_utilization: 0.92
+          max_model_len: 262144
+          provenance: Pool the server logged at startup.
+  workers:
+    aggregated:
+      parallelism:
+        replicas: 1
+        tensor: 1
+        pipeline: 1
+        attention_data: 1
+        moe_tensor: 1
+        moe_expert: 1
+      scheduler:
+        max_batched_tokens: 8192
+        max_sequences: 1024
+      kv_cache:
+        block_size: 64
+        prefix_caching: false
+        capacity:
+          type: default
+          memory_fraction: 0.92
+      timing:
+        type: default
+        estimation_mode: fpm_learned
+        fallback_policy: deny
+        estimator_config:
+          fpm_learned:
+            artifact_path: final.learned.json
+            adaptation: frozen
+          correction:
+            enabled: false
