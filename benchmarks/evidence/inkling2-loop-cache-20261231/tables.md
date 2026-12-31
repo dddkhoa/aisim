@@ -172,8 +172,58 @@ Decode steps are read at the running count that occurred most.
 | 8K x 16 | vm1/main/step-06.r2 | 16 | 13.31 (at 16 running) | 284.83 | 15.64 | 1.66 | 24.0 |
 | 8K x 16 | vm1/noise/step-06.r3 | 16 | 13.26 (at 16 running) | 283.81 | 15.63 | 1.67 | 23.9 |
 | 8K x 16 | vm1/noise/step-06.r4 | 16 | 13.29 (at 16 running) | 284.57 | 15.62 | 1.66 | 24.0 |
+| 8K x 16 | vm2/noise5/step-06.r0 | 16 | 13.19 (at 16 running) | 281.61 | 15.52 | 1.66 | 23.8 |
+| 8K x 16 | vm2/noise5/step-06.r1 | 16 | 13.17 (at 16 running) | 283.45 | 15.48 | 1.65 | 23.8 |
+| 8K x 16 | vm2/noise5/step-06.r2 | 16 | 13.17 (at 16 running) | 282.90 | 15.49 | 1.65 | 23.8 |
+| 8K x 16 | vm2/noise5/step-06.r3 | 16 | 13.18 (at 16 running) | 283.26 | 15.50 | 1.65 | 23.8 |
+| 8K x 16 | vm2/noise5/step-06.r4 | 16 | 13.17 (at 16 running) | 283.20 | 15.51 | 1.65 | 23.8 |
 | 32K x 32 | vm1/main/step-10.r0 | 31 | 25.06 (at 31 running) | 335.91 | 97.73 | 14.73 | 130.1 |
 | 32K x 32 | vm1/main/step-10.r1 | 31 | 25.09 (at 31 running) | 338.92 | 98.13 | 14.80 | 130.6 |
 | 32K x 32 | vm1/main/step-10.r2 | 31 | 25.13 (at 31 running) | 338.86 | 98.25 | 14.82 | 130.8 |
 | 32K x 32 | vm1/noise/step-10.r3 | 31 | 25.05 (at 31 running) | 337.07 | 97.84 | 14.75 | 130.2 |
 | 32K x 32 | vm1/noise/step-10.r4 | 31 | 25.08 (at 31 running) | 337.93 | 98.07 | 14.79 | 130.5 |
+| 32K x 32 | vm2/noise5/step-10.r0 | 31 | 24.63 (at 31 running) | 334.44 | 97.14 | 14.67 | 129.2 |
+| 32K x 32 | vm2/noise5/step-10.r1 | 31 | 24.66 (at 31 running) | 333.11 | 97.00 | 14.66 | 129.0 |
+| 32K x 32 | vm2/noise5/step-10.r2 | 31 | 24.66 (at 31 running) | 333.89 | 97.11 | 14.68 | 129.1 |
+| 32K x 32 | vm2/noise5/step-10.r3 | 31 | 24.66 (at 31 running) | 334.82 | 97.25 | 14.68 | 129.3 |
+| 32K x 32 | vm2/noise5/step-10.r4 | 31 | 24.67 (at 31 running) | 333.53 | 97.00 | 14.65 | 129.0 |
+
+## Independent repeat on a second machine
+
+Medians of three repeats on each machine. A separate agent wrote its own client from a written recipe and did not see these results. Its cache pools, requests that fit and prefix reuse are identical and are in `receipts/summary.json` under `repeat`.
+
+| Load | Step | Passes | Machine 1, ms | Machine 2, ms | Difference | Against one pass, machine 1 | Against one pass, machine 2 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 1K x 1 | Decode | 1 | 3.30 | 2.67 | -19.1% | 1.00x | 1.00x |
+| 1K x 1 | Decode | 2 | 4.26 | 4.24 | -0.5% | 1.29x | 1.59x |
+| 1K x 1 | Decode | 3 | 5.82 | 5.80 | -0.3% | 1.76x | 2.17x |
+| 1K x 1 | Prefill | 1 | 37.93 | 30.52 | -19.5% | 1.00x | 1.00x |
+| 1K x 1 | Prefill | 2 | 61.50 | 49.34 | -19.8% | 1.62x | 1.62x |
+| 1K x 1 | Prefill | 3 | 85.12 | 69.36 | -18.5% | 2.24x | 2.27x |
+| 8K x 16 | Decode | 1 | 5.84 | 5.81 | -0.5% | 1.00x | 1.00x |
+| 8K x 16 | Decode | 2 | 8.96 | 8.97 | +0.1% | 1.53x | 1.54x |
+| 8K x 16 | Decode | 3 | 13.31 | 13.18 | -1.0% | 2.28x | 2.27x |
+| 8K x 16 | Prefill | 1 | 128.68 | 128.44 | -0.2% | 1.00x | 1.00x |
+| 8K x 16 | Prefill | 2 | 206.31 | 205.49 | -0.4% | 1.60x | 1.60x |
+| 8K x 16 | Prefill | 3 | 283.84 | 282.66 | -0.4% | 2.21x | 2.20x |
+| 32K x 8 | Decode | 1 | 5.63 | 5.63 | +0.0% | 1.00x | 1.00x |
+| 32K x 8 | Decode | 2 | 8.38 | 8.32 | -0.7% | 1.49x | 1.48x |
+| 32K x 8 | Decode | 3 | 12.64 | 12.51 | -1.0% | 2.25x | 2.22x |
+| 32K x 8 | Prefill | 1 | 157.51 | 156.24 | -0.8% | 1.00x | 1.00x |
+| 32K x 8 | Prefill | 2 | 248.82 | 247.94 | -0.4% | 1.58x | 1.59x |
+| 32K x 8 | Prefill | 3 | 342.42 | 339.69 | -0.8% | 2.17x | 2.17x |
+
+## Single requests on the second machine
+
+One 1,000-token request at a time, three runs each. Both server settings and both clients give the same times, so the gap to machine 1 comes from the machine.
+
+| Passes | Server settings | Client | Prefill step, ms | Decode step, ms |
+| --- | --- | --- | --- | --- |
+| 1 | Machine 1 runs | Machine 1 runs | 30.19 / 30.23 / 31.09 | 2.67 / 2.66 / 2.66 |
+| 1 | Machine 1 runs | Repeat | 29.97 / 29.99 / 29.75 | 2.66 / 2.66 / 2.66 |
+| 3 | Machine 1 runs | Machine 1 runs | 67.36 / 67.95 / 67.82 | 5.79 / 5.79 / 5.79 |
+| 3 | Machine 1 runs | Repeat | 67.72 / 67.94 / 67.81 | 5.79 / 5.79 / 5.79 |
+| 1 | Repeat | Machine 1 runs | 30.46 / 29.73 / 30.14 | 2.66 / 2.66 / 2.66 |
+| 1 | Repeat | Repeat | 30.13 / 30.83 / 30.42 | 2.66 / 2.66 / 2.66 |
+| 3 | Repeat | Machine 1 runs | 68.79 / 68.18 / 68.45 | 5.80 / 5.81 / 5.80 |
+| 3 | Repeat | Repeat | 68.95 / 66.67 / 67.80 | 5.81 / 5.81 / 5.81 |

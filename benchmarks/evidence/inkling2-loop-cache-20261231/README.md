@@ -24,9 +24,13 @@ Predictions, load points and the held-out draw were fixed before the first serve
 - **Time of a pass.** At three passes a full prefill step takes 2.10 to 2.24 times as long as at one pass. Counting
   layer runs gives 2.0, stored layers 1.0. Decode steps take 1.76 to 2.28 times as long. When the three passes share one
   cache, the block shrinks to 1 MiB and step times stay within 3%.
-- **Noise.** Ten repeats on one machine keep step medians within 0.6%. Total time stays within 0.35% on a load that fills
-  the cache, and within 6.9% on a short load, because of one 1.2-second pause that was kept. Machine-to-machine noise has
-  not been measured yet.
+- **Noise.** Five repeats of two loads on each of two machines keep step medians within 1.1%. Total time stays within
+  0.8% on a load that fills the cache, and within 7.3% on a short load, because of one 1.2-second pause that was kept.
+- **Independent repeat.** On the second machine, a separate agent with only a written recipe and its own client got the
+  same cache pools, the same 31 requests and the same prefix reuse. Its pass ratios are within 1.3%, with one exception:
+  decode of a single 1,000-token request took 2.17 times as long at three passes, against 1.76 on the first machine. The
+  one-pass step was 19% faster there. Client and server settings do not explain it. The CPUs differ (AMD and Intel),
+  which is the likely cause.
 
 All numbers are in [tables.md](tables.md), and the settings are in the [run record](provenance.md).
 
@@ -43,6 +47,8 @@ so their step times are easy to predict. They test the count of running requests
 ## Limits
 
 - One model, one engine version, one GPU type.
+- Bursts, more than 48 clients, contexts above 32,000 tokens, the drafter and the shared cache ran on the first machine
+  only.
 - aisim has no rule for grouped prefix caching in vLLM 0.36.0, so replay ran with prefix caching off. Prefix reuse was
   compared with vLLM's own scheduler code run on a CPU instead. It is in the tables.
 - The profile uses the engine's 16-token convolution blocks. Without a runtime probe, intake assumes 4-token blocks.
