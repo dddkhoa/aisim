@@ -2340,6 +2340,151 @@ def test_inkling_nominal_window_does_not_enable_absent_local_layers(tmp_path, lo
     assert all(group["num_layers"] == 8 for group in draft.resolved["cache_groups"])
 
 
+def _glm_loop(tmp_path, **updates):
+    # The decoder fields of zai-org/GLM-5.4 that decide its cache: 26 prelude, 28 loop and 24 coda layers. Layers 0 to
+    # 2 and every fourth layer from 6 to 74 have their own indexer: 3 + 18 = 21.
+    text = {
+        "model_type": "glm_loop_text",
+        "hidden_size": 6144,
+        "num_hidden_layers": 78,
+        "num_attention_heads": 64,
+        "num_key_value_heads": 64,
+        "layer_types": ["indexed_attention"] * 78,
+        "indexer_types": ["full" if index < 3 or index % 4 == 2 else "shared" for index in range(78)],
+        "loop_prelude_layers": 26,
+        "loop_layers": 28,
+        "loop_cycles": 2,
+        "loop_coda_layers": 24,
+        "loop_swa_window": 128,
+        "kv_lora_rank": 512,
+        "q_lora_rank": 2048,
+        "qk_nope_head_dim": 192,
+        "qk_rope_head_dim": 64,
+        "v_head_dim": 256,
+        "index_head_dim": 128,
+        "index_n_heads": 32,
+        "max_position_embeddings": 1048576,
+        "n_routed_experts": 256,
+        "dtype": "bfloat16",
+        **updates,
+    }
+    return _config(tmp_path, architectures=["GlmLoopForConditionalGeneration"], model_type="glm_loop", text_config=text)
+
+
+def _glm_loop_runtime(**updates):
+    return _runtime(
+        gemm_quant_mode="bfloat16",
+        moe_quant_mode="bfloat16",
+        weights_bytes=4096,
+        activations_bytes=1024,
+        comm_overhead_bytes=0,
+        **updates,
+    )
+
+
+# Bytes per token on every TP rank. One latent cache: (512 + 64) * 2 = 1,152. One index-key cache: 128 + 4 = 132. All
+# layers outside the later cycles: 78 * 1,152 + 21 * 132 = 92,628, so a 64-token block has 5,928,192 bytes.
+_GLM_LOOP_BLOCK = 5928192
+
+
+@pytest.mark.parametrize(
+    "cycles,later_runs,blocks",
+    [
+        # A later run keeps one more latent cache of its 28 layers: 32,256 bytes per token and cycle. Up to two later
+        # cycles (64,512) fit in the block of the other caches; three (96,768) need a second block.
+        (2, 28, 1),
+        (3, 56, 1),
+        (4, 84, 2),
+    ],
+)
+@pytest.mark.parametrize("tp", [1, 8])
+def test_later_glm_loop_cycles_keep_a_window_each(tmp_path, cycles, later_runs, blocks, tp):
+    draft = derive_profile(
+        _glm_loop(tmp_path, loop_cycles=cycles),
+        _request("moe", tensor_parallel=tp, moe_tensor_parallel=tp),
+        _glm_loop_runtime(cache_block_sizes={"full_attention": 64, "sliding_attention": 64}),
+    )
+    assert draft.profile is not None
+    full, sliding = draft.profile.deployments[0].resources.cache_groups
+    assert (full.num_layers, full.sliding_window, full.page_size_bytes) == (78 + 21, None, _GLM_LOOP_BLOCK)
+    assert (sliding.num_layers, sliding.sliding_window) == (later_runs, 128)
+    assert sliding.page_size_bytes == blocks * _GLM_LOOP_BLOCK
+
+
+def test_glm_loop_block_holds_whole_latent_pages(tmp_path):
+    # One prelude, four loop and six coda layers, five of them with an indexer: 11 * 1,152 + 5 * 132 = 13,332 bytes
+    # per token, 853,248 per 64-token block. 740.67 latent rows round up to 741, so vLLM allocates 853,632 bytes.
+    config = _glm_loop(
+        tmp_path,
+        num_hidden_layers=11,
+        layer_types=["indexed_attention"] * 11,
+        indexer_types=["full"] * 5 + ["shared"] * 6,
+        loop_prelude_layers=1,
+        loop_layers=4,
+        loop_coda_layers=6,
+    )
+    overrides = _glm_loop_runtime(cache_block_sizes={"full_attention": 64, "sliding_attention": 64})
+    draft = derive_profile(config, _request("moe"), overrides)
+    assert [group["page_size_bytes"] for group in draft.resolved["cache_groups"]] == [741 * 1152, 741 * 1152]
+
+
+def test_glm_loop_runtime_groups_match_the_config(tmp_path):
+    def group(name, layers, page, window=None):
+        return {
+            "name": name,
+            "kind": "attention",
+            "num_layers": layers,
+            "block_size_tokens": 64,
+            "page_size_bytes": page,
+            "sliding_window": window,
+        }
+
+    config = _glm_loop(tmp_path)
+
+    def profile(*groups):
+        return derive_profile(config, _request("moe"), _glm_loop_runtime(cache_groups=list(groups))).profile
+
+    windowed = group("full", 99, _GLM_LOOP_BLOCK), group("sliding", 28, _GLM_LOOP_BLOCK, 128)
+    assert profile(*windowed) is not None
+    # loop_kv_cache_swa=false: every later run keeps the whole context, 64 * (106 * 1,152 + 21 * 132) bytes per block.
+    assert profile(group("full", 127, 7992576)) is not None
+    for stored_layers_only in (group("full", 99, _GLM_LOOP_BLOCK), group("full", 78, 78 * 1152 * 64)):
+        with pytest.raises(ValueError, match="layer counts and retention windows"):
+            profile(stored_layers_only)
+
+
+def test_glm_loop_asks_for_what_the_config_does_not_say(tmp_path):
+    config = _glm_loop(tmp_path)
+    assert derive_profile(config, _request("moe"), _glm_loop_runtime()).missing.keys() == {"cache_block_sizes"}
+    quantized = _glm_loop_runtime(cache_block_sizes={"full_attention": 64, "sliding_attention": 64})
+    draft = derive_profile(config, _request("moe"), quantized | {"kv_cache_dtype": "fp8"})
+    assert draft.missing.keys() == {"cache_groups"}
+
+
+@pytest.mark.parametrize(
+    "updates,match",
+    [
+        ({"loop_cycles": 1}, "loop_cycles"),
+        ({"loop_layers": 27}, "must equal num_hidden_layers"),
+        ({"loop_swa_window": None}, "loop_swa_window"),
+        ({"indexer_types": ["full"] * 77}, "indexer_types"),
+        ({"indexer_types": ["none"] * 78}, "indexer_types"),
+        ({"layer_types": ["indexed_attention"] * 77}, "layer_types"),
+    ],
+)
+def test_malformed_glm_loops_are_refused(tmp_path, updates, match):
+    with pytest.raises(ValueError, match=match):
+        derive_profile(_glm_loop(tmp_path, **updates), _request("moe"), _glm_loop_runtime())
+
+
+@pytest.mark.parametrize(
+    "updates", [{"layer_types": ["indexed_attention"] * 77 + ["linear_attention"]}, {"mamba_d_state": 16}]
+)
+def test_glm_loops_with_other_layers_or_state_stay_pending(tmp_path, updates):
+    config = _glm_loop(tmp_path, **updates)
+    assert "cache_geometry" in derive_profile(config, _request("moe"), _glm_loop_runtime()).pending_runtime
+
+
 def test_group_override_preserves_runtime_padding_and_required_states(tmp_path):
     config = _synthetic_inkling(tmp_path)
     overrides = _runtime(

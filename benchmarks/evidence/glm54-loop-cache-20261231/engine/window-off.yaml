@@ -1,0 +1,92 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+traffic:
+  source:
+    type: synthetic
+    input_tokens: 1000
+    output_tokens: 256
+  load:
+    type: concurrency
+    concurrency: 700
+  stop:
+    requests: 700
+engine:
+  mode: aggregated
+  model: receipts/small_model_config.json
+  hardware: h100_sxm
+  backend: vllm
+  backend_version: 0.36.0
+  context_length: 262144
+  systems_paths:
+  - python/aisim/src/aisim_core/systems
+  fpm_profile:
+    schema_version: 1
+    model: receipts/small_model_config.json
+    model_revision: small-test
+    architecture: GlmLoopForCausalLM
+    context_length: 262144
+    num_experts: 64
+    provenance: Small GLM-5.4 test.
+    deployments:
+    - system: h100_sxm
+      backend: vllm
+      backend_version: 0.36.0
+      tp: 1
+      pp: 1
+      dp: 1
+      moe_tp: 1
+      moe_ep: 1
+      cp: 1
+      gemm_quant_mode: bfloat16
+      moe_quant_mode: bfloat16
+      fmha_quant_mode: bfloat16
+      comm_quant_mode: half
+      kv_cache_dtype: bfloat16
+      moe_backend: auto
+      attention_backend: auto
+      enable_wideep: false
+      enable_eplb: false
+      resources:
+        cache_layout: grouped
+        cache_groups:
+        - name: full_attention
+          kind: attention
+          num_layers: 20
+          block_size_tokens: 64
+          page_size_bytes: 1148160
+        max_num_tokens: 8192
+        max_batch_size: 1024
+        provenance: 'off'
+        runtime_memory:
+          kv_cache_bytes: 8589934592
+          gpu_memory_utilization: 0.92
+          max_model_len: 262144
+          provenance: Pool the server was given.
+  workers:
+    aggregated:
+      parallelism:
+        replicas: 1
+        tensor: 1
+        pipeline: 1
+        attention_data: 1
+        moe_tensor: 1
+        moe_expert: 1
+      scheduler:
+        max_batched_tokens: 8192
+        max_sequences: 1024
+      kv_cache:
+        block_size: 64
+        prefix_caching: false
+        capacity:
+          type: default
+          memory_fraction: 0.92
+      timing:
+        type: default
+        estimation_mode: fpm_learned
+        fallback_policy: deny
+        estimator_config:
+          fpm_learned:
+            artifact_path: k2.learned.json
+            adaptation: frozen
+          correction:
+            enabled: false

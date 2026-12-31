@@ -1,0 +1,62 @@
+{
+ "points": [
+  {
+   "id": "step-1k-1",
+   "group": "step",
+   "ctx": 1000,
+   "conc": 1,
+   "out": 256,
+   "requests": 3
+  },
+  {
+   "id": "step-8k-16",
+   "group": "step",
+   "ctx": 8000,
+   "conc": 16,
+   "out": 256,
+   "requests": 32
+  },
+  {
+   "id": "step-32k-8",
+   "group": "step",
+   "ctx": 32000,
+   "conc": 8,
+   "out": 256,
+   "requests": 16
+  },
+  {
+   "id": "step-128k-1",
+   "group": "step",
+   "ctx": 128000,
+   "conc": 1,
+   "out": 256,
+   "requests": 3
+  },
+  {
+   "id": "burst-32k",
+   "group": "burst",
+   "ctx": 32000,
+   "conc": 40,
+   "out": 256,
+   "requests": 40
+  },
+  {
+   "id": "burst-1k",
+   "group": "burst",
+   "ctx": 1000,
+   "conc": 700,
+   "out": 256,
+   "requests": 700
+  },
+  {
+   "id": "prefix-17",
+   "group": "prefix",
+   "ctx": 32000,
+   "conc": 4,
+   "out": 64,
+   "working_set": 17,
+   "turns": 2,
+   "turn_tokens": 512
+  }
+ ]
+}

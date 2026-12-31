@@ -826,7 +826,9 @@ makes a layout pending:
 
 - a `layer_types` entry other than `full_attention` or `sliding_attention`;
   `deepseek_sparse_attention` counts as recognized only for
-  `GlmMoeDsaForCausalLM` and `DeepseekV32ForCausalLM`;
+  `GlmMoeDsaForCausalLM` and `DeepseekV32ForCausalLM`. The looped GLM decoder
+  (`model_type` `glm_loop_text`, such as GLM-5.4) is not pending when every
+  entry is `indexed_attention`;
 - a non-null recurrent-state field: `ssm_cfg`, `mamba_d_state`,
   `linear_conv_kernel_dim`, `linear_attn_config`, `ssm_state_size` or
   `mamba_num_heads`;
@@ -859,6 +861,14 @@ This rule has limits:
   - Sliding layers, or `use_sliding_window: true`, come without a window size.
   - `local_layer_ids` is malformed or disagrees with `layer_types`.
   - Sliding layers come with `use_sliding_window: false`.
+- Intake derives the cache groups of the looped GLM decoder from its loop
+  fields. The full group holds one latent cache per stored layer and one
+  index-key cache per `full` entry of `indexer_types`. The sliding group holds
+  one latent cache for every later run of a loop layer and keeps
+  `loop_swa_window` tokens. Both groups share one pool of equal blocks, so a
+  sliding page takes whole blocks. Derivation needs a `bfloat16` KV cache; for
+  another one, or for vLLM's `additional_config.loop_kv_cache_swa: false`,
+  supply `cache_groups`. With that option all caches are in full groups.
 - A config that names no architecture still asks for its cache layout.
 - Cache geometry overrides never change the classification.
 

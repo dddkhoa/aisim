@@ -1,0 +1,77 @@
+{
+ "pool_bytes": 8589934592,
+ "replay": [
+  {
+   "case": "window on, groups from intake",
+   "point": "burst-32k",
+   "replay": {
+    "running": 19,
+    "evictions": 0
+   },
+   "server": {
+    "running": 19,
+    "evictions": 0
+   }
+  },
+  {
+   "case": "window on, groups from intake",
+   "point": "burst-1k",
+   "replay": {
+    "running": 510,
+    "evictions": 68
+   },
+   "server": {
+    "running": 510,
+    "evictions": 68
+   }
+  },
+  {
+   "case": "window on, stored layers only",
+   "point": "burst-32k",
+   "replay": {
+    "running": 20,
+    "evictions": 2
+   },
+   "server": {
+    "running": 19,
+    "evictions": 0
+   }
+  },
+  {
+   "case": "window on, stored layers only",
+   "point": "burst-1k",
+   "replay": {
+    "running": 602,
+    "evictions": 90
+   },
+   "server": {
+    "running": 510,
+    "evictions": 68
+   }
+  },
+  {
+   "case": "window off, supplied groups",
+   "point": "burst-32k",
+   "replay": {
+    "running": 14,
+    "evictions": 0
+   },
+   "server": {
+    "running": 14,
+    "evictions": 0
+   }
+  },
+  {
+   "case": "window off, supplied groups",
+   "point": "burst-1k",
+   "replay": {
+    "running": 451,
+    "evictions": 75
+   },
+   "server": {
+    "running": 451,
+    "evictions": 73
+   }
+  }
+ ]
+}

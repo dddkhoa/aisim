@@ -3421,6 +3421,20 @@ fn architecture_requires_state_cache(architecture: &str) -> bool {
     )
 }
 
+/// Whether a grouped profile holds everything a looped GLM decoder keeps between
+/// tokens. Its latent and index-key caches all grow with the request or slide
+/// over it, and it has no per-request state. A token KV limit alone does not
+/// size them, so without groups it stays refused like any unknown decoder.
+fn grouped_profile_covers_decoder(
+    architecture: &str,
+    resources: Option<&crate::perfmodel::fpm::FpmResourceConfig>,
+) -> bool {
+    matches!(
+        architecture,
+        "GlmLoopForConditionalGeneration" | "GlmLoopForCausalLM"
+    ) && resources.is_some_and(|resources| !resources.cache_groups.is_empty())
+}
+
 /// Fitted timing does not describe persistent memory. Unknown decoders and
 /// registered recurrent families require explicit request-state geometry.
 fn fitted_architecture_requires_state_cache(architecture: &str) -> Result<bool> {
@@ -3756,7 +3770,9 @@ fn resolve_role_timing(
         .and_then(|model| model.native_engine());
     let requires_state_cache = if let Some(architecture) = profile_architecture {
         architecture_requires_state_cache(architecture)
-            || (timing.is_fitted() && fitted_architecture_requires_state_cache(architecture)?)
+            || (timing.is_fitted()
+                && !grouped_profile_covers_decoder(architecture, resources.as_ref())
+                && fitted_architecture_requires_state_cache(architecture)?)
             || native
                 .as_ref()
                 .is_some_and(|engine| engine.requires_explicit_state_cache())
@@ -9479,6 +9495,37 @@ mod tests {
             .blocks_per_request = Some(1);
         resources.weights_bytes = None;
         assert!(validate_aic_state_cache(true, &role, Some(&resources)).is_err());
+    }
+
+    #[test]
+    fn looped_glm_replay_requires_a_grouped_profile() {
+        let mut resources: crate::perfmodel::fpm::FpmResourceConfig =
+            serde_json::from_value(serde_json::json!({
+                "weights_bytes": 0, "activations_bytes": 0,
+                "runtime_overhead_bytes": 0, "comm_overhead_bytes": 0,
+                "cache_layout": "grouped", "max_num_tokens": 8192, "max_batch_size": 8,
+                "provenance": "synthetic admission fixture",
+                "cache_groups": [
+                    {"name": "full_attention", "kind": "attention", "num_layers": 99,
+                     "block_size_tokens": 64, "page_size_bytes": 5928192},
+                    {"name": "sliding_attention", "kind": "attention", "num_layers": 28,
+                     "block_size_tokens": 64, "page_size_bytes": 5928192, "sliding_window": 128}
+                ]
+            }))
+            .unwrap();
+        for looped in ["GlmLoopForConditionalGeneration", "GlmLoopForCausalLM"] {
+            assert!(grouped_profile_covers_decoder(looped, Some(&resources)));
+            assert!(!grouped_profile_covers_decoder(looped, None));
+        }
+        assert!(!grouped_profile_covers_decoder(
+            "KimiLinearForCausalLM",
+            Some(&resources)
+        ));
+        resources.cache_groups.clear();
+        assert!(!grouped_profile_covers_decoder(
+            "GlmLoopForCausalLM",
+            Some(&resources)
+        ));
     }
 
     #[test]

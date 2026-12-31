@@ -124,6 +124,13 @@ _INKLING_CACHE_SOURCE = (
     "https://github.com/vllm-project/vllm/blob/98dff2a81d747d1dba01a47f939f48c3526d4206/"
     "vllm/models/inkling/nvidia/sconv_swa_attn.py"
 )
+# The text decoder of GlmLoopForConditionalGeneration and GlmLoopForCausalLM (GLM-5.4). Its layer_types only say that
+# every layer uses indexed sparse attention; the loop fields establish which caches the runtime allocates.
+_GLM_LOOP_DECODER = "glm_loop_text"
+_GLM_LOOP_LAYER_TYPE = "indexed_attention"
+_GLM_LOOP_CACHE_SOURCE = (
+    "https://github.com/vllm-project/vllm/tree/c314ea5e6cf09bdc389a86412c08f918126a1fa3/vllm/models/glm_loop"
+)
 
 _DENSE = frozenset(("LlamaForCausalLM", "MistralForCausalLM", "Qwen2ForCausalLM", "Qwen3ForCausalLM"))
 _FULL_ATTENTION = _DENSE | {"MixtralForCausalLM", "Qwen3MoeForCausalLM", "MiniMaxM2ForCausalLM"}
@@ -365,6 +372,9 @@ def _runtime_layout(raw: Mapping[str, Any], architecture: str | None, named: str
     that intake does not recognize is pending too, unless intake derives a grouped cache from the config's own
     fields. Every caller classifies through this function, and cache geometry overrides never reach it.
     """
+    if _is_glm_loop(raw):
+        # The loop fields describe these layer types. Any other marker, such as declared recurrent state, still counts.
+        return cache_layout_markers({key: value for key, value in raw.items() if key != "layer_types"}, architecture)
     reasons = cache_layout_markers(raw, architecture)
     if (
         not reasons
@@ -388,6 +398,10 @@ def _cache_layer_ids(raw: Mapping[str, Any], architecture: str | None, *, inklin
             "use_sliding_window=true requires a positive sliding_window or sliding_window_size"
         )
     layers = _aliased_int(raw, "num_hidden_layers")
+    if _is_glm_loop(raw):
+        # No stored layer is a sliding layer: only the later cycles of the loop keep a window. See _glm_loop_groups.
+        _layer_types(raw, layers)
+        return ()
     # The pinned Inkling config defaults absent/null local_layer_ids to []; a
     # window size alone must not turn its full-attention layers into SWA.
     # https://github.com/vllm-project/vllm/blob/98dff2a81d747d1dba01a47f939f48c3526d4206/vllm/models/inkling/configs.py
@@ -423,10 +437,22 @@ def _cache_layer_ids(raw: Mapping[str, Any], architecture: str | None, *, inklin
     return local or ()
 
 
+def _is_glm_loop(raw: Mapping[str, Any]) -> bool:
+    """Whether intake derives the caches of this looped GLM decoder. Other layer types leave it to the runtime probe."""
+    types = raw.get("layer_types")
+    return (
+        raw.get("model_type") == _GLM_LOOP_DECODER
+        and isinstance(types, list)
+        and bool(types)
+        and all(value == _GLM_LOOP_LAYER_TYPE for value in types)
+    )
+
+
 def _grouped_cache_fields(raw: Mapping[str, Any], architecture: str | None) -> bool:
     """Whether the config's own fields declare windowed attention or convolution state."""
     return bool(
-        raw.get("use_sconv")
+        _is_glm_loop(raw)
+        or raw.get("use_sconv")
         or _cache_layer_ids(raw, architecture)
         or (
             _cache_window(raw)
@@ -886,7 +912,10 @@ def _geometry(
         for key in _INT_ALIASES
         if (value := _aliased_int(config.raw, key, runtime_resolved=bool(runtime))) is not None
     }
-    if not runtime and architecture not in _FULL_ATTENTION and not _uses_grouped_cache(config.raw, architecture):
+    if not runtime and (
+        _is_glm_loop(config.raw)  # Its latent and index caches do not depend on the head counts or on TP.
+        or (architecture not in _FULL_ATTENTION and not _uses_grouped_cache(config.raw, architecture))
+    ):
         return dimensions
     heads = dimensions.get("num_attention_heads")
     hidden = dimensions.get("hidden_size")
@@ -921,6 +950,52 @@ def _geometry(
     return dimensions
 
 
+def _glm_loop_groups(
+    raw: Mapping[str, Any], layers: int, dtype: str | None
+) -> tuple[list[tuple[dict[str, Any], int | None]], list[dict[str, Any]], int]:
+    """The caches of a looped GLM decoder, their config notes and the bytes one latent cache keeps per token.
+
+    The runtime runs the loop_layers stored layers after the prelude loop_cycles times per token, and every run has
+    its own latent cache. The first run keeps the whole context, like the layers outside the loop. A later run keeps
+    loop_swa_window tokens. A stored layer whose indexer is "full" also keeps index keys, for its first run only.
+    The latent and the index keys are replicated on every TP rank.
+    """
+    prelude = _integer(raw.get("loop_prelude_layers"), "loop_prelude_layers", minimum=0)
+    loop = _integer(raw.get("loop_layers"), "loop_layers")
+    cycles = _integer(raw.get("loop_cycles"), "loop_cycles", minimum=2)
+    coda = _integer(raw.get("loop_coda_layers"), "loop_coda_layers", minimum=0)
+    window = _integer(raw.get("loop_swa_window"), "loop_swa_window")
+    if prelude + loop + coda != layers:
+        raise ValueError("loop_prelude_layers + loop_layers + loop_coda_layers must equal num_hidden_layers")
+    indexers = raw.get("indexer_types")
+    if not isinstance(indexers, list) or len(indexers) != layers or set(indexers) - {"full", "shared"}:
+        raise ValueError("indexer_types must have one full or shared entry per num_hidden_layers")
+    index_caches = indexers.count("full")
+    later_runs = (cycles - 1) * loop
+    latent = 2 * sum(_integer(raw.get(key), key) for key in ("kv_lora_rank", "qk_rope_head_dim"))
+    index_dim = _integer(raw.get("index_head_dim"), "index_head_dim")
+    # FP8 index keys, with one FP32 scale per 128 values.
+    index = index_dim + 4 * -(-index_dim // 128)
+    # A quantized latent keeps its own scales and an unquantized rotary part: that layout is not derived here.
+    known = dtype == "bfloat16"
+    full = {"name": "full_attention", "kind": "attention", "num_layers": layers + index_caches, "sliding_window": None}
+    sliding = {"name": "sliding_attention", "kind": "attention", "num_layers": later_runs, "sliding_window": window}
+    notes = [
+        {**full, "latent_caches": layers, "index_key_caches": index_caches, "index_key_bytes_per_token": index},
+        {**sliding, "latent_caches": later_runs},
+    ]
+    for note in notes:
+        note |= {"latent_bytes_per_token": latent if known else None, "dtype": dtype, "source": _GLM_LOOP_CACHE_SOURCE}
+    return (
+        [
+            (full, layers * latent + index_caches * index if known else None),
+            (sliding, later_runs * latent if known else None),
+        ],
+        notes,
+        latent,
+    )
+
+
 def _derive_cache_groups(
     config: ModelConfig,
     architecture: str | None,
@@ -944,6 +1019,10 @@ def _derive_cache_groups(
     window = _cache_window(raw)
     if not layers:
         missing["cache_groups"] = "provide explicit cache_groups; config does not establish the layer count"
+        return
+    if _is_glm_loop(raw):
+        groups, geometry_notes, latent = _glm_loop_groups(raw, layers, values.get("kv_cache_dtype"))
+        _resolve_cache_groups(groups, geometry_notes, values, sources, missing, pool_block_unit=latent)
         return
     tp = request.search.tensor_parallel if request else None
     scheme = _kv_cache_scheme(raw.get("quantization_config") or {})
@@ -1035,6 +1114,23 @@ def _derive_cache_groups(
                     "source": _INKLING_CACHE_SOURCE,
                 }
             )
+    _resolve_cache_groups(groups, geometry_notes, values, sources, missing)
+
+
+def _resolve_cache_groups(
+    groups: list[tuple[dict[str, Any], int | None]],
+    geometry_notes: list[dict[str, Any]],
+    values: dict[str, Any],
+    sources: dict[str, str],
+    missing: dict[str, str],
+    *,
+    pool_block_unit: int | None = None,
+) -> None:
+    """Check supplied cache_groups against the config's groups, or size the groups from their block sizes.
+
+    ``pool_block_unit`` marks a full and a sliding group that share one pool of equal blocks: a block holds one page
+    of the full group, rounded up to this many bytes, and a sliding page occupies whole blocks.
+    """
     expected = {}
     for group, _ in groups:
         key = group["kind"], group["sliding_window"]
@@ -1044,7 +1140,10 @@ def _derive_cache_groups(
         for group in values["cache_groups"]:
             key = group["kind"], group.get("sliding_window")
             observed[key] = observed.get(key, 0) + group["num_layers"]
-        if observed != expected:
+        # vLLM's additional_config.loop_kv_cache_swa=false keeps the whole context in every later run of a looped GLM
+        # layer, so all of its caches are then in full groups.
+        whole = {("attention", None): sum(expected.values())} if pool_block_unit else expected
+        if observed not in (expected, whole):
             raise ValueError(
                 "cache_groups must preserve the config's attention/convolution layer counts and retention windows"
             )
@@ -1073,15 +1172,16 @@ def _derive_cache_groups(
             "nonstandard KV scales/packing require explicit cache_groups including their storage"
         )
         return
+    blocks = [block_sizes.get(group["name"], group["sliding_window"]) for group, _ in groups]
+    pages = [size * block for (_, size), block in zip(groups, blocks, strict=True)]
+    if pool_block_unit:
+        pool_block = -(-pages[0] // pool_block_unit) * pool_block_unit
+        pages = [-(-page // pool_block) * pool_block for page in pages]
     values["cache_groups"] = [
-        FpmCacheGroup.model_validate(
-            {
-                **group,
-                "block_size_tokens": block_sizes.get(group["name"], group["sliding_window"]),
-                "page_size_bytes": size * block_sizes.get(group["name"], group["sliding_window"]),
-            }
-        ).model_dump(mode="json")
-        for group, size in groups
+        FpmCacheGroup.model_validate({**group, "block_size_tokens": block, "page_size_bytes": page}).model_dump(
+            mode="json"
+        )
+        for (group, _), block, page in zip(groups, blocks, pages, strict=True)
     ]
     sources["cache_groups"] = (
         "config tensor geometry and selected attention TP; minimum packed rank-local page bytes summed over each "
