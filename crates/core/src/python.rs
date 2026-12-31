@@ -3421,6 +3421,22 @@ fn architecture_requires_state_cache(architecture: &str) -> bool {
     )
 }
 
+/// Whether a grouped profile holds all per-request state of a decoder that has
+/// only the convolution state beside every KV cache. An attention-only profile
+/// does not, so it stays refused like that of any unknown decoder.
+fn profile_covers_convolution_state(
+    architecture: &str,
+    resources: Option<&crate::perfmodel::fpm::FpmResourceConfig>,
+) -> bool {
+    architecture == "Inkling2LoopForConditionalGeneration"
+        && resources.is_some_and(|resources| {
+            resources
+                .cache_groups
+                .iter()
+                .any(|group| group.kind == crate::perfmodel::fpm::FpmCacheKind::Convolution)
+        })
+}
+
 /// Fitted timing does not describe persistent memory. Unknown decoders and
 /// registered recurrent families require explicit request-state geometry.
 fn fitted_architecture_requires_state_cache(architecture: &str) -> Result<bool> {
@@ -3756,7 +3772,9 @@ fn resolve_role_timing(
         .and_then(|model| model.native_engine());
     let requires_state_cache = if let Some(architecture) = profile_architecture {
         architecture_requires_state_cache(architecture)
-            || (timing.is_fitted() && fitted_architecture_requires_state_cache(architecture)?)
+            || (timing.is_fitted()
+                && !profile_covers_convolution_state(architecture, resources.as_ref())
+                && fitted_architecture_requires_state_cache(architecture)?)
             || native
                 .as_ref()
                 .is_some_and(|engine| engine.requires_explicit_state_cache())
@@ -9479,6 +9497,33 @@ mod tests {
             .blocks_per_request = Some(1);
         resources.weights_bytes = None;
         assert!(validate_aic_state_cache(true, &role, Some(&resources)).is_err());
+    }
+
+    #[test]
+    fn looped_inkling_replay_requires_its_convolution_groups() {
+        let mut resources: crate::perfmodel::fpm::FpmResourceConfig =
+            serde_json::from_value(serde_json::json!({
+                "weights_bytes": 0, "activations_bytes": 0,
+                "runtime_overhead_bytes": 0, "comm_overhead_bytes": 0,
+                "cache_layout": "grouped", "max_num_tokens": 8192, "max_batch_size": 8,
+                "provenance": "synthetic admission fixture",
+                "cache_groups": [
+                    {"name": "full_attention", "kind": "attention", "num_layers": 8,
+                     "block_size_tokens": 64, "page_size_bytes": 2097152},
+                    {"name": "full_convolution", "kind": "convolution", "num_layers": 8,
+                     "block_size_tokens": 4, "page_size_bytes": 524288, "sliding_window": 4}
+                ]
+            }))
+            .unwrap();
+        let looped = "Inkling2LoopForConditionalGeneration";
+        assert!(profile_covers_convolution_state(looped, Some(&resources)));
+        assert!(!profile_covers_convolution_state(
+            "KimiLinearForCausalLM",
+            Some(&resources)
+        ));
+        resources.cache_groups.pop();
+        assert!(!profile_covers_convolution_state(looped, Some(&resources)));
+        assert!(!profile_covers_convolution_state(looped, None));
     }
 
     #[test]

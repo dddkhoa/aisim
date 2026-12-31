@@ -852,7 +852,9 @@ This rule has limits:
 - If the config's own fields declare sliding-window layers in use or
   convolution state, it does not apply. Intake derives the cache groups of
   these layouts, such as gpt-oss, Gemma 4, Step-3.7-Flash, Muse Glimmer,
-  DeepSeek V4 and Inkling. If intake cannot derive the sliding-window
+  DeepSeek V4 and Inkling. For a looped decoder (`loop_config`, such as
+  Inkling-2-Mini) each group counts a core layer once per pass, because every
+  pass has its own cache. If intake cannot derive the sliding-window
   layers, the rule still applies. Examples:
   - Only a schedule field, such as `sliding_window_pattern` or
     `hybrid_layer_pattern`, selects them.

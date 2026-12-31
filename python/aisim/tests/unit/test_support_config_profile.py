@@ -2340,6 +2340,122 @@ def test_inkling_nominal_window_does_not_enable_absent_local_layers(tmp_path, lo
     assert all(group["num_layers"] == 8 for group in draft.resolved["cache_groups"])
 
 
+def _inkling2_loop(tmp_path, loop=None, **updates):
+    # The decoder fields of thinkingmachines/Inkling-2-Mini that decide its cache, at revision
+    # 5703cc202c340ac1bfcaa761345d5fd4cfc1d21c.
+    text = {
+        "model_type": "inkling2_loop_text",
+        "hidden_size": 2304,
+        "num_hidden_layers": 24,
+        "num_attention_heads": 24,
+        "num_key_value_heads": 8,
+        "head_dim": 128,
+        "local_layer_ids": [index for index in range(24) if index % 6 != 5],
+        "swa_num_attention_heads": 24,
+        "swa_num_key_value_heads": 8,
+        "swa_head_dim": 128,
+        "sliding_window_size": 1024,
+        "sconv_kernel_size": 4,
+        "model_max_length": 1048576,
+        "n_routed_experts": 128,
+        "torch_dtype": "bfloat16",
+        "loop_config": {"core_start": 6, "core_end": 18, "num_passes": 3, "gate_rank": 64, "is_varloop": False}
+        | (loop or {}),
+        **updates,
+    }
+    return _config(
+        tmp_path, architectures=["Inkling2LoopForConditionalGeneration"], model_type="inkling2_loop", text_config=text
+    )
+
+
+@pytest.mark.parametrize(
+    "passes,full,sliding",
+    [
+        # Full attention: layers 5, 11, 17 and 23; 11 and 17 are in the loop. Sliding: five prelude, ten core and
+        # five coda layers.
+        (1, 4, 20),
+        (2, 1 + 2 * 2 + 1, 5 + 10 * 2 + 5),
+        (3, 1 + 2 * 3 + 1, 5 + 10 * 3 + 5),
+    ],
+)
+def test_looped_layers_have_one_cache_per_pass(tmp_path, passes, full, sliding):
+    config = _inkling2_loop(tmp_path, {"num_passes": passes})
+    draft = derive_profile(
+        config,
+        _request("moe"),
+        _runtime(
+            weights_bytes=4096,
+            activations_bytes=1024,
+            comm_overhead_bytes=0,
+            cache_block_sizes={"full_attention": 64, "sliding_attention": 64},
+        ),
+    )
+    assert draft.profile is not None
+    groups = {group.name: group for group in draft.profile.deployments[0].resources.cache_groups}
+    # One cache holds 8 heads * (128 key + 128 value) * 2 bytes = 4,096 bytes per token. One convolution state packs
+    # 2 * 128 + 2 * 2304 / 8 = 832 elements per head into 1,024, so 8 * 1,024 * 2 = 16,384 bytes per token.
+    assert groups["full_attention"].page_size_bytes == full * 4096 * 64
+    assert groups["sliding_attention"].page_size_bytes == sliding * 4096 * 64
+    assert groups["full_convolution"].page_size_bytes == full * 16384 * 4
+    assert groups["sliding_convolution"].page_size_bytes == sliding * 16384 * 4
+    assert {name: group.num_layers for name, group in groups.items()} == {
+        "full_attention": full,
+        "full_convolution": full,
+        "sliding_attention": sliding,
+        "sliding_convolution": sliding,
+    }
+
+
+def test_looped_runtime_groups_match_the_config(tmp_path):
+    # What vLLM 0.36.0 allocates for this checkpoint: every group has eight caches and one 2 MiB page.
+    page = 8 * 4096 * 64
+    groups = [
+        {"name": "full", "kind": "attention", "num_layers": 8, "block_size_tokens": 64, "page_size_bytes": page},
+        *(
+            {
+                "name": f"sliding_{index}",
+                "kind": "attention",
+                "num_layers": 8,
+                "block_size_tokens": 64,
+                "page_size_bytes": page,
+                "sliding_window": 1024,
+            }
+            for index in range(5)
+        ),
+        *(
+            {
+                "name": f"convolution_{index}",
+                "kind": "convolution",
+                "num_layers": 8,
+                "block_size_tokens": 16,
+                "page_size_bytes": page,
+                "sliding_window": 4,
+            }
+            for index in range(6)
+        ),
+    ]
+    resources = _runtime(weights_bytes=4096, activations_bytes=1024, comm_overhead_bytes=0, cache_groups=groups)
+    assert derive_profile(_inkling2_loop(tmp_path), _request("moe"), resources).profile is not None
+    with pytest.raises(ValueError, match="layer counts and retention windows"):
+        derive_profile(_inkling2_loop(tmp_path, {"num_passes": 1}), _request("moe"), resources)
+
+
+@pytest.mark.parametrize(
+    "loop,updates,match",
+    [
+        ({"num_passes": 0}, {}, "loop_config.num_passes"),
+        ({"core_start": 18}, {}, "core range"),
+        ({"core_end": 25}, {}, "core range"),
+        ({}, {"loop_num_passes": 2}, "loop_num_passes or loop_share_cache"),
+        ({}, {"loop_share_cache": True}, "loop_num_passes or loop_share_cache"),
+    ],
+)
+def test_unsupported_loop_declarations_are_refused(tmp_path, loop, updates, match):
+    config = _inkling2_loop(tmp_path, loop, **updates)
+    with pytest.raises(ValueError, match=match):
+        derive_profile(config, _request("moe"), _runtime())
+
+
 def test_group_override_preserves_runtime_padding_and_required_states(tmp_path):
     config = _synthetic_inkling(tmp_path)
     overrides = _runtime(

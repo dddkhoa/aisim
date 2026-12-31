@@ -120,6 +120,11 @@ _UNTYPED_READ_FIELDS = (
     "use_mtp",
 )
 _INKLING_ARCHITECTURE = "InklingForConditionalGeneration"
+_INKLING_ARCHITECTURES = frozenset((_INKLING_ARCHITECTURE, "Inkling2LoopForConditionalGeneration"))
+# The decoder of Inkling2LoopForConditionalGeneration. Its config has no use_sconv: the runtime allocates one
+# convolution state beside every KV cache, one of each per layer visit.
+# https://github.com/vllm-project/vllm/blob/770a0d5eab903ce8c34f7fd24334cb190dabae94/vllm/models/inkling2/nvidia/model.py
+_INKLING2_LOOP_DECODER = "inkling2_loop_text"
 _INKLING_CACHE_SOURCE = (
     "https://github.com/vllm-project/vllm/blob/98dff2a81d747d1dba01a47f939f48c3526d4206/"
     "vllm/models/inkling/nvidia/sconv_swa_attn.py"
@@ -423,10 +428,34 @@ def _cache_layer_ids(raw: Mapping[str, Any], architecture: str | None, *, inklin
     return local or ()
 
 
+def _layer_visits(raw: Mapping[str, Any], layers: int) -> tuple[int, ...]:
+    """How often the runtime runs each stored layer for one token.
+
+    Each visit has its own KV cache and convolution state, so cache geometry counts visits, not stored layers.
+    """
+    loop = raw.get("loop_config")
+    if loop is None:
+        return (1,) * layers
+    if not isinstance(loop, dict):
+        raise ValueError("loop_config must be an object")
+    if raw.get("loop_num_passes") is not None or raw.get("loop_share_cache"):
+        raise ValueError("unsupported loop_num_passes or loop_share_cache override; provide explicit cache_groups")
+    start = _integer(loop.get("core_start"), "loop_config.core_start", minimum=0)
+    end = _integer(loop.get("core_end"), "loop_config.core_end")
+    passes = _integer(loop.get("num_passes"), "loop_config.num_passes")
+    if not start < end <= layers:
+        raise ValueError("loop_config core range must be nonempty and within num_hidden_layers")
+    return tuple(passes if start <= index < end else 1 for index in range(layers))
+
+
+def _has_convolution_state(raw: Mapping[str, Any]) -> bool:
+    return bool(raw.get("use_sconv")) or raw.get("model_type") == _INKLING2_LOOP_DECODER
+
+
 def _grouped_cache_fields(raw: Mapping[str, Any], architecture: str | None) -> bool:
     """Whether the config's own fields declare windowed attention or convolution state."""
     return bool(
-        raw.get("use_sconv")
+        _has_convolution_state(raw)
         or _cache_layer_ids(raw, architecture)
         or (
             _cache_window(raw)
@@ -486,7 +515,7 @@ def _validate_layout(
             raise ValueError(f"{key} must be a boolean")
     if raw.get("is_encoder_decoder"):
         raise ValueError("unsupported encoder-decoder text layout; supply a decoder-only config or FPM profile")
-    if inkling and raw.get("use_sconv") is not True:
+    if inkling and not _has_convolution_state(raw):
         raise ValueError(
             "pinned Inkling runtime allocates convolution state in every decoder layer; config-based derivation "
             "requires explicit use_sconv=true. Verify the runtime/config or provide a complete FPM profile. "
@@ -524,7 +553,7 @@ def _validate_layout(
         and raw["sconv_kernel_size"] != raw["conv_kernel_size"]
     ):
         raise ValueError("conflicting sconv_kernel_size and conv_kernel_size")
-    if raw.get("use_sconv"):
+    if _has_convolution_state(raw):
         if not inkling:
             raise ValueError("unsupported use_sconv state outside the verified Inkling cache layout")
         if not (raw.get("sconv_kernel_size") or raw.get("conv_kernel_size")):
@@ -551,7 +580,7 @@ def _layout_notes(raw: Mapping[str, Any], architecture: str | None, runtime: tup
             "state are accounted separately; runtime KV dtype, block sizes and page padding are not model-config facts"
         )
     }
-    if raw.get("use_sconv"):
+    if _has_convolution_state(raw):
         notes["convolution_cache"] = (
             "Inkling convolution state uses BF16 packed K/V and output streams; "
             f"pinned runtime layout: {_INKLING_CACHE_SOURCE}"
@@ -663,7 +692,7 @@ def load_model_config(path: str | Path) -> ModelConfig:
             else f"{decoder_key} does not identify a decoder architecture; "
             "decoder resource bounds require explicit input"
         )
-    inkling = architecture == _INKLING_ARCHITECTURE
+    inkling = architecture in _INKLING_ARCHITECTURES
     # A runtime-resolved layout may use zero or absent ordinary attention dimensions.
     # Validate its structure first, then exempt those dimensions from the GQA/MHA minimums.
     # A multimodal wrapper names the decoder when the text config names no architecture.
@@ -940,11 +969,12 @@ def _derive_cache_groups(
         sources["cache_layout"] = "config retention metadata or explicit grouped cache resource override"
     missing.pop("kv_bytes_per_token", None)
     layers = geometry.get("num_hidden_layers")
-    sliding = _cache_layer_ids(raw, architecture, inkling=values.get("architecture") == _INKLING_ARCHITECTURE)
+    sliding = _cache_layer_ids(raw, architecture, inkling=values.get("architecture") in _INKLING_ARCHITECTURES)
     window = _cache_window(raw)
     if not layers:
         missing["cache_groups"] = "provide explicit cache_groups; config does not establish the layer count"
         return
+    visits = _layer_visits(raw, layers)
     tp = request.search.tensor_parallel if request else None
     scheme = _kv_cache_scheme(raw.get("quantization_config") or {})
     ordinary_kv = (
@@ -961,12 +991,13 @@ def _derive_cache_groups(
     ):
         if not indexes:
             continue
+        caches = sum(visits[index] for index in indexes)
         prefix = "swa_" if name == "sliding" else ""
         heads = raw.get(prefix + "num_attention_heads") or geometry.get("num_attention_heads")
         kv_heads = raw.get(prefix + "num_key_value_heads") or geometry.get("num_key_value_heads")
         head_dim = raw.get(prefix + "head_dim") or geometry.get("head_dim")
         value_dim = raw.get(prefix + "v_head_dim") or head_dim
-        if values.get("architecture") == _INKLING_ARCHITECTURE and value_dim != head_dim:
+        if values.get("architecture") in _INKLING_ARCHITECTURES and value_dim != head_dim:
             raise ValueError("pinned Inkling cache layout requires equal key and value head dimensions")
         local_heads = None
         if heads and kv_heads and (kv_heads > heads or heads % kv_heads):
@@ -981,11 +1012,11 @@ def _derive_cache_groups(
         bytes_per_token = None
         if local_heads and head_dim and value_dim and dtype and ordinary_kv:
             element_bytes = quantization.KVCacheQuantMode[dtype].value.memory
-            bytes_per_token = int(len(indexes) * local_heads * (head_dim + value_dim) * element_bytes)
+            bytes_per_token = int(caches * local_heads * (head_dim + value_dim) * element_bytes)
         group = {
             "name": name + "_attention",
             "kind": "attention",
-            "num_layers": len(indexes),
+            "num_layers": caches,
             "sliding_window": retention,
         }
         groups.append((group, bytes_per_token))
@@ -999,7 +1030,7 @@ def _derive_cache_groups(
                 "dtype": dtype,
             }
         )
-        if raw.get("use_sconv"):
+        if _has_convolution_state(raw):
             hidden = geometry.get("hidden_size")
             if tp and kv_heads and tp > kv_heads:
                 raise ProfileRequestError(
@@ -1016,12 +1047,12 @@ def _derive_cache_groups(
             if hidden and kv_heads and head_dim:
                 packed_elements = 2 * head_dim + 2 * (hidden // kv_heads)
                 packed_width = 2 ** ((packed_elements - 1).bit_length())
-            conv_bytes = len(indexes) * local_heads * packed_width * 2 if local_heads and packed_width else None
+            conv_bytes = caches * local_heads * packed_width * 2 if local_heads and packed_width else None
             kernel = raw.get("sconv_kernel_size") or raw["conv_kernel_size"]
             conv = {
                 "name": name + "_convolution",
                 "kind": "convolution",
-                "num_layers": len(indexes),
+                "num_layers": caches,
                 "sliding_window": kernel,
             }
             groups.append((conv, conv_bytes))
@@ -1337,7 +1368,7 @@ def derive_profile(
             sources[key] = (
                 "user override; onboard import-observations checks it against the runtime probe's measurement"
             )
-    _validate_layout(config.raw, architecture, named, inkling=values.get("architecture") == _INKLING_ARCHITECTURE)
+    _validate_layout(config.raw, architecture, named, inkling=values.get("architecture") in _INKLING_ARCHITECTURES)
     _validate_architecture(config.raw, architecture, values.get("num_experts"))
     geometry = _geometry(config, architecture, runtime, request)
     notes = _config_notes(config, architecture, runtime)
@@ -1738,7 +1769,7 @@ def profile_from_observations(
         raise ValueError("model metadata remains unresolved: " + ", ".join(sorted(missing)))
     architecture, named = _declared_architecture(config, supplied)
     runtime = _validate_layout(
-        config.raw, architecture, named, inkling=metadata["architecture"] == _INKLING_ARCHITECTURE
+        config.raw, architecture, named, inkling=metadata["architecture"] in _INKLING_ARCHITECTURES
     )
     # The checkpoint's overrides reach import without intake, so the same refusal applies here.
     if runtime and "cache_block_sizes" in supplied:
