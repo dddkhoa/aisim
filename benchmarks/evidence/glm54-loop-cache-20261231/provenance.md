@@ -24,3 +24,15 @@ ask to be kept with a measurement. The results are in the [README](README.md). E
 | Learned model | aisim's FPM trainer on 27 runs of the server with the window on (18,254 steps), including the two bursts | derived |
 | Replay | `aisim predict --stack engine`, offline, prefix caching off, with the profiles in `engine/`. The version label is `0.36.0`. The pool size is the one the server was given. | declared |
 | Raw data | Step records, request records and server logs are not in this folder. `receipts/runs.sha256` lists the hash of every raw file. | measured |
+
+## The full model
+
+| Topic | Value | Kind |
+| --- | --- | --- |
+| Model | `zai-org/GLM-5.4` at `cd20088dd857fdd2f08cf7a040e7d82a1133e32c`, 284 files checked by hash. Servers with three cycles or no layers after the loop change only the config; with the released weights, the third cycle uses a copy of the second one's gate. | measured |
+| Engine | The same vLLM commit from its CI image, `public.ecr.aws/q9t5s3a7/vllm-ci-postmerge-repo@sha256:0799121852cf30cc07b17df6bcb0b0811b933df2ffb5e95934f86e9260853706` | declared |
+| Command | InferenceX's settings for this hardware without speculative decoding: `--tensor-parallel-size 8 --language-model-only --attention-backend FLASHINFER_MLA_SPARSE --kv-cache-dtype fp8 --attention-config '{"indexer_kv_dtype":"fp8"}' --kernel-config '{"sparse_indexer_topk_backend":"flashinfer_gvr2"}' --gpu-memory-utilization 0.92 --enable-prefix-caching --max-num-batched-tokens 16384 --long-prefill-token-threshold 8192 --max-num-seqs 3000 --max-model-len 262144`, with ten recorded graph sizes from 1 to 512 | declared |
+| Hardware | One rented machine with 8 x B300 | measured |
+| Errors | 0 failed or cut-off requests of 4,736 in 99 runs on seven servers. All 110 requests of the window-off server were cut off by its crash (`Triton Error [CUDA]: unspecified launch failure`). | measured |
+| Learned model | aisim's FPM trainer on 24,818 steps from 17 runs of the two-cycle server, without the held-out loads | derived |
+| Replay | As above, with `engine/full-model.yaml`. Its weight labels say `bfloat16`; the released weights are FP8. | declared |

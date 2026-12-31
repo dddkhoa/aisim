@@ -1,0 +1,224 @@
+{
+ "num_blocks": 43910,
+ "block_bytes": 3059712,
+ "printed_capacity_tokens": 2496365,
+ "held_out": [
+  "rec-1k-8",
+  "rec-8k-8",
+  "burst-32k"
+ ],
+ "counts": [
+  {
+   "point": "burst-32k",
+   "groups": "one per cycle, with its window",
+   "replay": {
+    "running": 85,
+    "evictions": 0
+   },
+   "server": {
+    "running": 86,
+    "evictions": 1
+   }
+  },
+  {
+   "point": "burst-1k",
+   "groups": "one per cycle, with its window",
+   "replay": {
+    "running": 2164,
+    "evictions": 183
+   },
+   "server": {
+    "running": 2163,
+    "evictions": 182
+   }
+  },
+  {
+   "point": "burst-32k",
+   "groups": "stored layers only",
+   "replay": {
+    "running": 87,
+    "evictions": 0
+   },
+   "server": {
+    "running": 86,
+    "evictions": 1
+   }
+  },
+  {
+   "point": "burst-1k",
+   "groups": "stored layers only",
+   "replay": {
+    "running": 2517,
+    "evictions": 204
+   },
+   "server": {
+    "running": 2163,
+    "evictions": 182
+   }
+  }
+ ],
+ "total_time_error": [
+  {
+   "point": "rec-1k-1",
+   "groups": "window",
+   "held_out": false,
+   "error": -0.0029
+  },
+  {
+   "point": "rec-1k-1",
+   "groups": "stored",
+   "held_out": false,
+   "error": -0.0029
+  },
+  {
+   "point": "rec-1k-8",
+   "groups": "window",
+   "held_out": true,
+   "error": -0.142
+  },
+  {
+   "point": "rec-1k-8",
+   "groups": "stored",
+   "held_out": true,
+   "error": -0.142
+  },
+  {
+   "point": "rec-1k-64",
+   "groups": "window",
+   "held_out": false,
+   "error": -0.0485
+  },
+  {
+   "point": "rec-1k-64",
+   "groups": "stored",
+   "held_out": false,
+   "error": -0.0485
+  },
+  {
+   "point": "rec-8k-8",
+   "groups": "window",
+   "held_out": true,
+   "error": 0.0066
+  },
+  {
+   "point": "rec-8k-8",
+   "groups": "stored",
+   "held_out": true,
+   "error": 0.0066
+  },
+  {
+   "point": "step-1k-1",
+   "groups": "window",
+   "held_out": false,
+   "error": -0.003
+  },
+  {
+   "point": "step-1k-1",
+   "groups": "stored",
+   "held_out": false,
+   "error": -0.003
+  },
+  {
+   "point": "step-8k-16",
+   "groups": "window",
+   "held_out": false,
+   "error": -0.0063
+  },
+  {
+   "point": "step-8k-16",
+   "groups": "stored",
+   "held_out": false,
+   "error": -0.0063
+  },
+  {
+   "point": "step-32k-8",
+   "groups": "window",
+   "held_out": false,
+   "error": -0.2349
+  },
+  {
+   "point": "step-32k-8",
+   "groups": "stored",
+   "held_out": false,
+   "error": -0.2349
+  },
+  {
+   "point": "step-128k-1",
+   "groups": "window",
+   "held_out": false,
+   "error": -0.0048
+  },
+  {
+   "point": "step-128k-1",
+   "groups": "stored",
+   "held_out": false,
+   "error": -0.0048
+  },
+  {
+   "point": "burst-32k",
+   "groups": "window",
+   "held_out": true,
+   "error": -0.1634
+  },
+  {
+   "point": "burst-32k",
+   "groups": "stored",
+   "held_out": true,
+   "error": -0.1527
+  },
+  {
+   "point": "burst-1k",
+   "groups": "window",
+   "held_out": false,
+   "error": -0.1198
+  },
+  {
+   "point": "burst-1k",
+   "groups": "stored",
+   "held_out": false,
+   "error": -0.2327
+  }
+ ],
+ "servers": [
+  {
+   "server": "two cycles, random weights",
+   "num_blocks": 43943,
+   "printed_capacity_tokens": 2498241
+  },
+  {
+   "server": "two cycles",
+   "num_blocks": 43910,
+   "printed_capacity_tokens": 2496365
+  },
+  {
+   "server": "three cycles, random weights",
+   "num_blocks": 43841,
+   "printed_capacity_tokens": 2492443
+  },
+  {
+   "server": "three cycles",
+   "num_blocks": 43808,
+   "printed_capacity_tokens": 2490566
+  },
+  {
+   "server": "no layers after the loop, random weights",
+   "num_blocks": 81107,
+   "printed_capacity_tokens": 4611085
+  },
+  {
+   "server": "no layers after the loop",
+   "num_blocks": 81060,
+   "printed_capacity_tokens": 4608413
+  },
+  {
+   "server": "window off, random weights",
+   "num_blocks": 32938,
+   "printed_capacity_tokens": 2108032
+  },
+  {
+   "server": "two cycles with InferenceX settings, 1,048,576-token limit",
+   "num_blocks": 44555,
+   "printed_capacity_tokens": 2764619
+  }
+ ]
+}

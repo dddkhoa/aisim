@@ -1,0 +1,98 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+traffic:
+  source:
+    type: synthetic
+    input_tokens: 1000
+    output_tokens: 256
+  load:
+    type: concurrency
+    concurrency: 2600
+  stop:
+    requests: 2600
+engine:
+  mode: aggregated
+  model: zai-org/GLM-5.4
+  hardware: b300_sxm
+  backend: vllm
+  backend_version: 0.36.0
+  context_length: 262144
+  systems_paths:
+  - python/aisim/src/aisim_core/systems
+  fpm_profile:
+    schema_version: 1
+    model: zai-org/GLM-5.4
+    model_revision: cd20088dd857fdd2f08cf7a040e7d82a1133e32c
+    architecture: GlmLoopForConditionalGeneration
+    context_length: 262144
+    num_experts: 256
+    provenance: Full GLM-5.4 on 8 x B300.
+    deployments:
+    - system: b300_sxm
+      backend: vllm
+      backend_version: 0.36.0
+      tp: 8
+      pp: 1
+      dp: 1
+      moe_tp: 8
+      moe_ep: 1
+      cp: 1
+      gemm_quant_mode: bfloat16
+      moe_quant_mode: bfloat16
+      fmha_quant_mode: bfloat16
+      comm_quant_mode: half
+      kv_cache_dtype: fp8
+      moe_backend: auto
+      attention_backend: auto
+      enable_wideep: false
+      enable_eplb: false
+      resources:
+        cache_layout: grouped
+        cache_groups:
+        - name: full_attention
+          kind: attention
+          num_layers: 99
+          block_size_tokens: 64
+          page_size_bytes: 3059712
+        - name: sliding_attention
+          kind: attention
+          num_layers: 28
+          block_size_tokens: 64
+          page_size_bytes: 3059712
+          sliding_window: 128
+        max_num_tokens: 16384
+        max_batch_size: 3000
+        provenance: 'Supplied groups: one cache per cycle, FP8, 32-token rows.'
+        runtime_memory:
+          kv_cache_bytes: 134351953920
+          gpu_memory_utilization: 0.92
+          max_model_len: 262144
+          provenance: Pool the server reported.
+  workers:
+    aggregated:
+      parallelism:
+        replicas: 1
+        tensor: 8
+        pipeline: 1
+        attention_data: 1
+        moe_tensor: 8
+        moe_expert: 1
+      scheduler:
+        max_batched_tokens: 16384
+        max_sequences: 3000
+      kv_cache:
+        block_size: 64
+        prefix_caching: false
+        capacity:
+          type: default
+          memory_fraction: 0.92
+      timing:
+        type: default
+        estimation_mode: fpm_learned
+        fallback_policy: deny
+        estimator_config:
+          fpm_learned:
+            artifact_path: real.learned.json
+            adaptation: frozen
+          correction:
+            enabled: false
